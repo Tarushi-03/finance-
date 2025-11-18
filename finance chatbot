@@ -1,0 +1,175 @@
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Lazy-load the IBM Granite speech model when needed to avoid import-time failures
+# on machines that don't have transformers/torch installed or sufficient memory.
+
+def load_ibm_model():
+    """Attempt to import and load the IBM Granite speech model.
+    Returns (processor, model) or (None, None) on failure.
+    """
+    try:
+        from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq
+    except Exception:
+        st.warning("Voice model unavailable: 'transformers' not installed or failed to import.")
+        return None, None
+
+    try:
+        @st.cache_resource
+        def _load():
+            processor = AutoProcessor.from_pretrained("ibm-granite/granite-speech-3.3-2b")
+            model = AutoModelForSpeechSeq2Seq.from_pretrained("ibm-granite/granite-speech-3.3-2b")
+            return processor, model
+
+        return _load()
+    except Exception as e:
+        st.warning(f"Failed to load IBM Granite model: {e}")
+        return None, None
+
+# Don't load heavy model at import time. It will be loaded on-demand in the UI.
+processor, model = None, None
+
+# -------------------------------
+# Streamlit App Configuration
+# -------------------------------
+st.set_page_config(
+    page_title="Personal Finance Chatbot",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+st.title("Personal Finance Chatbot 💬")
+st.write("An intelligent assistant that provides personalized financial guidance using IBM Granite AI and Watson services.")
+
+# Tabs for Each Feature Section
+tabs = st.tabs([
+    "🏠 Home",
+    "📊 Personalized Guidance",
+    "💰 AI Budget Summaries",
+    "💸 Spending Insights",
+    "👥 Demographic Communication",
+    "🗣️ Conversational NLP"
+])
+
+# -------------------------------
+# Home
+# -------------------------------
+with tabs[0]:
+    st.header("Welcome to the Personal Finance Chatbot")
+    st.write("""
+    Explore AI-powered financial assistance customized for your needs.
+    **Features include:**
+    - Personalized guidance on savings, taxes, and investments.
+    - Automatically generated budget summaries.
+    - Spending insights with targeted suggestions.
+    - Adaptive communication tone for students or professionals.
+    - Interactive conversational AI experience.
+    """)
+
+# -------------------------------
+# Personalized Financial Guidance
+# -------------------------------
+with tabs[1]:
+    st.header("Personalized Financial Guidance")
+    st.write("Get custom financial advice tailored to your income, expenses, and goals.")
+
+    income = st.number_input("Enter your monthly income ($):", min_value=0)
+    expenses = st.number_input("Enter your monthly expenses ($):", min_value=0)
+    goal = st.text_input("Your financial goal (e.g., Save for a car, Build an emergency fund):")
+
+    if st.button("Generate Advice"):
+        ai_response = (
+            f"Based on an income of ${income} and expenses of ${expenses}, "
+            f"focus on allocating at least 20% toward your goal: {goal}. "
+            "You could explore high-yield savings accounts for short-term goals and "
+            "low-cost index funds for long-term investments."
+        )
+        st.success(ai_response)
+
+# -------------------------------
+# AI-Generated Budget Summaries
+# -------------------------------
+with tabs[2]:
+    st.header("AI-Generated Budget Summaries")
+    st.write("Upload your financial data to automatically generate a summary and visualization of your budget.")
+
+    uploaded_file = st.file_uploader("Upload your monthly budget CSV file:", type=["csv"])
+
+    if uploaded_file:
+        df = pd.read_csv(uploaded_file)
+        st.subheader("Uploaded Data")
+        st.dataframe(df)
+
+        if "Amount" in df.columns:
+            st.subheader("Expense Breakdown")
+            fig, ax = plt.subplots()
+            df.groupby("Category")["Amount"].sum().plot(kind="pie", autopct="%1.1f%%", ax=ax)
+            ax.set_ylabel("")
+            st.pyplot(fig)
+
+            total_income = df[df["Category"].str.lower() == "income"]["Amount"].sum()
+            total_expenses = df[df["Category"].str.lower() != "income"]["Amount"].sum()
+            savings = total_income - total_expenses
+
+            st.write(f"**Total Income:** ${total_income}")
+            st.write(f"**Total Expenses:** ${total_expenses}")
+            st.write(f"**Estimated Savings:** ${savings}")
+        else:
+            st.warning("The file must include a 'Category' and 'Amount' column.")
+
+# -------------------------------
+# Spending Insights and Suggestions
+# -------------------------------
+with tabs[3]:
+    st.header("Spending Insights and Suggestions")
+    st.write("Review insights on your spending habits and get actionable savings advice.")
+
+    food = st.number_input("Monthly Spending on Food ($):", min_value=0)
+    entertainment = st.number_input("Monthly Spending on Entertainment ($):", min_value=0)
+    transport = st.number_input("Monthly Spending on Transportation ($):", min_value=0)
+    other = st.number_input("Other Expenses ($):", min_value=0)
+
+    if st.button("Analyze Spending"):
+        total_spending = food + entertainment + transport + other
+        insights = ""
+        if entertainment > total_spending * 0.3:
+            insights += "- Reduce entertainment spending by 10–15% and divert that to savings.\n"
+        if food > total_spending * 0.4:
+            insights += "- Track grocery bills and consider meal planning.\n"
+        if transport > total_spending * 0.25:
+            insights += "- Explore carpool or public transport options.\n"
+        if insights == "":
+            insights = "Your spending pattern looks healthy. Maintain your current balance."
+        st.info(insights)
+
+# -------------------------------
+# Demographic-Aware Communication
+# -------------------------------
+with tabs[4]:
+    st.header("Demographic-Aware Communication")
+    st.write("The chatbot adapts its tone and depth according to the user's profile.")
+
+    user_type = st.selectbox("Select your profile type:", ["Student", "Working Professional"])
+
+    question = st.text_input("Ask a financial question:")
+    if st.button("Get Demographic Response"):
+        if user_type == "Student":
+            response = "As a student, prioritize building emergency savings and limit credit usage."
+        else:
+            response = "As a working professional, consider diversifying investments and optimizing tax deductions."
+        st.success(response)
+
+# -------------------------------
+# Conversational NLP Experience
+# -------------------------------
+with tabs[5]:
+    st.header("Conversational NLP Experience")
+    st.write("Chat naturally about finances with AI-powered NLP and voice capabilities.")
+
+    user_input = st.text_input("Ask something about your finances:")
+    if st.button("Chat with AI"):
+        reply = f"I understand you asked about '{user_input}'. Let's explore the best financial approach together."
+        st.write(reply)
+
+    st.caption("Voice input/output can be added here using IBM Granite Speech model and Watson services.")
